@@ -10,14 +10,14 @@ import SwiftUI
 @main
 struct WMATAStationApp: App {
 
-    let locationManager = LocationManager()
+    @State private var locationManager = LocationManager()
 
     var body: some Scene {
         WindowGroup {
             LinesView()
-                .environmentObject(LinesManager.standard)
-                .environmentObject(locationManager)
-                .environmentObject(CacheManager.standard)
+                .environment(LinesManager.standard)
+                .environment(locationManager)
+                .environment(CacheManager.standard)
         }
     }
 }

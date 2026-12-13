@@ -6,36 +6,41 @@
 //
 
 import Foundation
+import Observation
 import WMATA
 import os
 
 /// Store recently viewed stations without retaining history (like a recent documents list in a word processor).
-class CacheManager: ObservableObject {
+@Observable
+class CacheManager {
 
     /// Recently viewed stations
-    @Published private(set) var recentStations: [Station] = []
+    private(set) var recentStations: [Station] = []
     /// Maximum number of stations returned in an ordered query (other then stations on a line)
-    @Published private(set) var maxStations = 5
+    private(set) var maxStations = 5
     /// Seconds to retain cached (to user defaults) information before forcing a requery; default is 1 day
-    private var cacheDuration = 86400
-    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "CacheManager")
+    @ObservationIgnored private var cacheDuration = 86400
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "CacheManager")
 
-    static public var standard = CacheManager()
+    static let standard = CacheManager()
 
-    init() {
-        if UserDefaults.standard.object(forKey: "maxResults") != nil {
-            setMaxStations(UserDefaults.standard.integer(forKey: "maxResults"), setDefaults: false)
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        if defaults.object(forKey: "maxResults") != nil {
+            setMaxStations(defaults.integer(forKey: "maxResults"), setDefaults: false)
         } else {
             setMaxStations(maxStations)
         }
-        if UserDefaults.standard.object(forKey: "cacheDuration") != nil {
-            setCacheDuration(UserDefaults.standard.integer(forKey: "cacheDuration"), setDefaults: false)
+        if defaults.object(forKey: "cacheDuration") != nil {
+            setCacheDuration(defaults.integer(forKey: "cacheDuration"), setDefaults: false)
         } else {
             setCacheDuration(cacheDuration)
         }
-        let recents = UserDefaults.standard.stringArray(forKey: "recentStations") ?? []
-        for id in recents {
-            if let station = Station.init(rawValue: id) {
+        let recents = defaults.stringArray(forKey: "recentStations") ?? []
+        // setMostRecentStation prepends, so replay the saved list oldest-first to preserve its order
+        for id in recents.reversed() {
+            if let station = Station(rawValue: id) {
                 setMostRecentStation(station, setDefaults: false)
             }
         }
@@ -44,10 +49,7 @@ class CacheManager: ObservableObject {
     /// The most recently viewed station, nil if no station recently viewed
     var mostRecentStation: Station? {
         get {
-            if recentStations.count != 0 {
-                return recentStations[0]
-            }
-            return nil
+            recentStations.first
         }
         set {
             if let station = newValue {
@@ -70,7 +72,7 @@ class CacheManager: ObservableObject {
         }
         // save recents list to UserDefaults
         if setDefaults {
-            UserDefaults.standard.set(recents.map { $0.rawValue }, forKey: "recentStations")
+            defaults.set(recents.map { $0.rawValue }, forKey: "recentStations")
         }
         // update recentStations and allow redraws
         recentStations = recents
@@ -80,7 +82,7 @@ class CacheManager: ObservableObject {
     func setMaxStations(_ max: Int, setDefaults: Bool = true) {
         maxStations = max
         if setDefaults {
-            UserDefaults.standard.set(maxStations, forKey: "maxResults")
+            defaults.set(maxStations, forKey: "maxResults")
         }
     }
 
@@ -88,23 +90,23 @@ class CacheManager: ObservableObject {
     func setCacheDuration(_ duration: Int, setDefaults: Bool = true) {
         cacheDuration = duration
         if setDefaults {
-            UserDefaults.standard.set(cacheDuration, forKey: "cacheDuration")
+            defaults.set(cacheDuration, forKey: "cacheDuration")
         }
     }
 
     func cache<T: Encodable>(name key: String, object value: T) {
         do {
-            UserDefaults.standard.set(try JSONEncoder().encode(value), forKey: key)
-            UserDefaults.standard.set(Date(), forKey: "\(key)CacheDate")
+            defaults.set(try JSONEncoder().encode(value), forKey: key)
+            defaults.set(Date(), forKey: "\(key)CacheDate")
         } catch {
             logger.error("Unable to encode \(key) to JSON due to \(error.localizedDescription)")
         }
     }
 
     func retrieve<T: Decodable>(name key: String) -> T? {
-        if let cached = UserDefaults.standard.object(forKey: "\(key)CacheDate") as? Date,
+        if let cached = defaults.object(forKey: "\(key)CacheDate") as? Date,
            cached.addingTimeInterval(TimeInterval(cacheDuration)) > Date(),
-           let data = UserDefaults.standard.data(forKey: key) {
+           let data = defaults.data(forKey: key) {
             do {
                 logger.debug("Decoding cached value for \(key)")
                 return try JSONDecoder().decode(T.self, from: data)

@@ -12,12 +12,11 @@ import WMATAUI
 struct NextBusesView: View {
 
     var station: Station
-    @ObservedObject var buses: MetroNextBusesModel
-    @State var roundelWidth: CGFloat = 0
-    @State var roundelHeight: CGFloat = 0
+    var buses: MetroNextBusesModel
+    /// The headline text style point size (38pt on tvOS at the default content size)
+    @ScaledMetric(relativeTo: .headline) private var spacing: CGFloat = 38
 
     var body: some View {
-        let spacing = UIFont.preferredFont(forTextStyle: .headline).pointSize
         let columns = [
             GridItem(spacing: spacing),
             GridItem(spacing: spacing, alignment: .leading),
@@ -34,19 +33,14 @@ struct NextBusesView: View {
                 Text(bus.minutes.description).frame(alignment: .trailing)
             }
         }.font(.metroFont(.headline).bold())
-        .onAppear {
-            buses.start()
-        }
-        .onDisappear {
-            buses.stop()
+        .task(id: ObjectIdentifier(buses)) {
+            await buses.poll()
         }
     }
 }
 
-struct NextBusesView_Previews: PreviewProvider {
-    static var previews: some View {
-        NextBusesView(station: .metroCenterUpper,
-                      buses: MetroNextBusesModel(station: PreviewData.preview.stationInformations[.metroCenterUpper]!,
-                                                    preview: nil))
-    }
+#Preview {
+    NextBusesView(station: .metroCenterUpper,
+                  buses: MetroNextBusesModel(station: PreviewData.preview.stationInformations[.metroCenterUpper]!,
+                                             preview: nil))
 }

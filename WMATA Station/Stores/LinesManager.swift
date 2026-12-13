@@ -6,19 +6,21 @@
 //
 
 import Foundation
-import WMATA
+import Observation
+@preconcurrency import WMATA
 import WMATAUI
 import os
 
-class LinesManager: ObservableObject {
+@Observable
+class LinesManager {
 
-    @Published var stations: [Line: [Station]] = [:]
-    @Published var stationInformations: [Station: Rail.StationInformation.Response] = [:]
-    @Published var walkingTimes: [Station: Float] = [:]
+    var stations: [Line: [Station]] = [:]
+    var stationInformations: [Station: Rail.StationInformation.Response] = [:]
+    var walkingTimes: [Station: Float] = [:]
     /// seconds to wait on failure before trying again
-    private var waitTime = 1
-    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "LinesStore")
-    public static let standard = LinesManager()
+    @ObservationIgnored private var waitTime = 1
+    @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "LinesStore")
+    static let standard = LinesManager()
 
     init() {
         for line in Line.allCases {
@@ -31,21 +33,25 @@ class LinesManager: ObservableObject {
         if let informations: [Rail.StationInformation.Response] = CacheManager.standard.retrieve(name: "stationInformations") {
             getStations(informations)
         } else {
-            Rail.Stations(key: ApiKeys.wmata, line: nil, delegate: nil).request { [self] result in
-                switch result {
-                case .success(let values):
-                    waitTime = 1
-                    DispatchQueue.main.async {
-                        self.getStations(values.stations)
-                    }
-                    CacheManager.standard.cache(name: "stationInformations", object: values.stations)
-                case .failure(let error):
-                    print("\(error) requesting stations")
-                    waitTime *= 2
-                    DispatchQueue.main.asyncAfter(deadline: .now() + DispatchTimeInterval.seconds(waitTime)) {
-                        self.getStations()
-                    }
-                }
+            Task {
+                await requestStations()
+            }
+        }
+    }
+
+    /// Request stations from WMATA, retrying with an exponential backoff until successful.
+    private func requestStations() async {
+        while !Task.isCancelled {
+            switch await Rail.Stations(key: ApiKeys.wmata, line: nil).request() {
+            case .success(let values):
+                waitTime = 1
+                getStations(values.stations)
+                CacheManager.standard.cache(name: "stationInformations", object: values.stations)
+                return
+            case .failure(let error):
+                logger.error("\(error) requesting stations")
+                waitTime *= 2
+                try? await Task.sleep(for: .seconds(waitTime))
             }
         }
     }

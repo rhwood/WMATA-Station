@@ -16,7 +16,8 @@ class PreviewLocationManager: LocationManager {
 
 }
 
-class MockCLLocationManager: CLLocationManager {
+/// Matches the nonisolated `CLLocationManager` it overrides.
+nonisolated class MockCLLocationManager: CLLocationManager {
 
     private var dummyAuthorizationStatus: CLAuthorizationStatus
 

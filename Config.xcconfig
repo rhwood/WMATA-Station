@@ -1,0 +1,14 @@
+//
+//  Config.xcconfig
+//  WMATA Station
+//
+//  Base build configuration for the WMATA Station app target.
+//  Secrets are NOT stored here; they are read from the untracked
+//  Secrets.xcconfig file (see Secrets.xcconfig.example).
+//
+
+// WMATA API key, exposed to the app via Info.plist (WMATAApiKey).
+// Override in Secrets.xcconfig.
+WMATA_API_KEY =
+
+#include? "Secrets.xcconfig"

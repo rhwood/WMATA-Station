@@ -6,14 +6,17 @@
 //
 
 import Foundation
-import WMATA
+import Observation
+@preconcurrency import WMATA
+import os
 
-class MetroNextTrainsModel: ObservableObject {
+@Observable
+class MetroNextTrainsModel {
 
-    @Published var trains: [Rail.NextTrains.Response.Prediction] = []
+    var trains: [Rail.NextTrains.Response.Prediction] = []
     let station: Station
-    private let interval: TimeInterval
-    private var timer: Timer = Timer()
+    @ObservationIgnored private let interval: TimeInterval
+    @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "MetroNextTrainsModel")
 
     init(station: Rail.StationInformation.Response, prediction: [Rail.NextTrains.Response.Prediction]? = nil) {
         self.station = station.station
@@ -25,31 +28,24 @@ class MetroNextTrainsModel: ObservableObject {
             interval = 10
         }
     }
-    
-    private func nextTrains() {
-        DispatchQueue.main.async { [self] in
-            Task {
-                do {
-                    self.trains = try await Rail.NextTrains(key: ApiKeys.wmata, stations: station.allTogether).request().get().trains
-                } catch {
-                    print("\(error) requesting next trains for \(station)")
-                }
-            }
+
+    /// Poll for train predictions until the calling task is cancelled. Does nothing for preview data.
+    func poll() async {
+        guard interval > 0 else { return }
+        logger.debug("Starting nexttrain polling for \(String(describing: self.station.allTogether))")
+        while !Task.isCancelled {
+            await nextTrains()
+            try? await Task.sleep(for: .seconds(interval))
         }
-    }
-    
-    func start() {
-        if interval > 0 {
-            print("Starting nexttrain polling for \(String(describing: station.allTogether))")
-            nextTrains()
-            timer.invalidate()
-            timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
-                self.nextTrains()
-            }
-        }
+        logger.debug("Stopped nexttrain polling for \(String(describing: self.station.allTogether))")
     }
 
-    func stop() {
-        timer.invalidate()
+    private func nextTrains() async {
+        do {
+            trains = try await Rail.NextTrains(key: ApiKeys.wmata, stations: station.allTogether).request().get().trains
+            logger.debug("Received \(self.trains.count) next trains for \(String(describing: self.station))")
+        } catch {
+            logger.error("\(error) requesting next trains for \(String(describing: self.station))")
+        }
     }
 }
