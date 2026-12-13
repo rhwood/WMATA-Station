@@ -91,3 +91,6 @@ iOSInjectionProject/
 
 # macOS Finder
 .DS_Store
+
+# Local secrets (see Secrets.xcconfig.example)
+Secrets.xcconfig
