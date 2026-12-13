@@ -7,20 +7,24 @@
 
 import Foundation
 import CoreLocation
+import Observation
 import WMATA
 import os
 
 /// Store the current location and determine shortest walking distance to any given station
-public class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
+@Observable
+public class LocationManager: NSObject, CLLocationManagerDelegate {
 
-    @Published var authorizationStatus: CLAuthorizationStatus
-    @Published var closestStations: [Station]
-    @Published var currentLocation: CLLocation?
-    @Published var stationLocations: [Station: CLLocation]
+    var authorizationStatus: CLAuthorizationStatus
+    var closestStations: [Station]
+    var currentLocation: CLLocation?
+    var stationLocations: [Station: CLLocation]
 
-    private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "LocationStore")
-    private let locationManager: CLLocationManager
+    @ObservationIgnored private let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "LocationStore")
+    @ObservationIgnored private let locationManager: CLLocationManager
 
+    /// Create a location manager. The `CLLocationManager` is created on the main actor, so its delegate
+    /// callbacks are delivered on the main thread as well.
     public init(manager: CLLocationManager = CLLocationManager()) {
         locationManager = manager
         authorizationStatus = locationManager.authorizationStatus

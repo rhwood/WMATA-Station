@@ -9,16 +9,14 @@ import SwiftUI
 import WMATA
 import WMATAUI
 
-struct Roundel_Preview: PreviewProvider {
-    static var previews: some View {
-        let style = Font.TextStyle.largeTitle
-        VStack {
-            ForEach(Line.allCases, id: \.rawValue) { line in
-                HStack {
-                    line.roundel(style: style)
-                    Text(line.name)
-                        .font(.metroFont(style))
-                }
+#Preview("Roundel") {
+    let style = Font.TextStyle.largeTitle
+    VStack {
+        ForEach(Line.allCases, id: \.rawValue) { line in
+            HStack {
+                line.roundel(style: style)
+                Text(line.name)
+                    .font(.metroFont(style))
             }
         }
     }

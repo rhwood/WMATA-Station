@@ -8,7 +8,7 @@
 import Foundation
 import WMATA
 
-class StationModel: ObservableObject {
+class StationModel {
 
     let information: Rail.StationInformation.Response
     // meters from station location to search for connecting services

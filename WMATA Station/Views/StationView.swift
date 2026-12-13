@@ -12,12 +12,13 @@ import WMATAUI
 struct StationView: View {
 
     let station: Station
-    @EnvironmentObject var linesManager: LinesManager
+    @Environment(LinesManager.self) private var linesManager
+    /// One third of the footnote text style point size (29pt on tvOS at the default content size)
+    @ScaledMetric(relativeTo: .footnote) private var spacing: CGFloat = 29 / 3
 
     var body: some View {
         GeometryReader { _ in
             VStack(alignment: .leading) {
-                let spacing = UIFont.preferredFont(forTextStyle: .footnote).pointSize * 1 / 3
                 if let info = linesManager.stationInformations[station] {
                     let model = StationModel(info)
                     TitleView(station: station, spacing: spacing)
@@ -74,17 +75,14 @@ struct Dots: View {
     }
 }
 
-struct StationView_Previews: PreviewProvider {
-    static var previews: some View {
-        let locationManager = LocationManager()
-        let linesManager = PreviewLinesManager() as LinesManager
-        Group {
-            StationView(station: .metroCenterUpper)
-                .environmentObject(locationManager)
-                .environmentObject(linesManager)
-            StationView(station: .farragutWest)
-                .environmentObject(locationManager)
-                .environmentObject(linesManager)
-        }
-    }
+#Preview("Metro Center") {
+    StationView(station: .metroCenterUpper)
+        .environment(LocationManager())
+        .environment(PreviewLinesManager() as LinesManager)
+}
+
+#Preview("Farragut West") {
+    StationView(station: .farragutWest)
+        .environment(LocationManager())
+        .environment(PreviewLinesManager() as LinesManager)
 }

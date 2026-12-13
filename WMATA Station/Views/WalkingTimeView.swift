@@ -15,21 +15,19 @@ struct WalkingTimeView: View {
     var station: Station
     var spacing: CGFloat
     let formatter = DateComponentsFormatter()
-    @EnvironmentObject var locationManager: LocationManager
+    @Environment(LocationManager.self) private var locationManager
 
     var body: some View {
         let walkingTime = walkingTime(station: station)
-        if walkingTime > 0 {
+        if walkingTime > 0, let text = formatter.string(from: walkingTime) {
             HStack(spacing: spacing) {
                 Image(systemName: "figure.walk").imageScale(.small)
-                Text(formatter.string(from: walkingTime)!)
+                Text(text)
             }
-        } else {
-            EmptyView()
         }
     }
 
-    public init(station: Station, spacing: CGFloat) {
+    init(station: Station, spacing: CGFloat) {
         self.station = station
         self.spacing = spacing
         formatter.unitsStyle = .short
@@ -46,13 +44,17 @@ struct WalkingTimeView: View {
     }
 }
 
-struct WalkingTimeView_Previews: PreviewProvider {
-    static var previews: some View {
-        WalkingTimeView(station: .metroCenterUpper, spacing: 10)
-            .environmentObject(PreviewLocationManager(.authorizedWhenInUse) as LocationManager)
-        WalkingTimeView(station: .metroCenterUpper, spacing: 10)
-            .environmentObject(PreviewLocationManager(.notDetermined) as LocationManager)
-        WalkingTimeView(station: .metroCenterUpper, spacing: 10)
-            .environmentObject(PreviewLocationManager(.denied) as LocationManager)
-    }
+#Preview("Authorized") {
+    WalkingTimeView(station: .metroCenterUpper, spacing: 10)
+        .environment(PreviewLocationManager(.authorizedWhenInUse) as LocationManager)
+}
+
+#Preview("Not Determined") {
+    WalkingTimeView(station: .metroCenterUpper, spacing: 10)
+        .environment(PreviewLocationManager(.notDetermined) as LocationManager)
+}
+
+#Preview("Denied") {
+    WalkingTimeView(station: .metroCenterUpper, spacing: 10)
+        .environment(PreviewLocationManager(.denied) as LocationManager)
 }

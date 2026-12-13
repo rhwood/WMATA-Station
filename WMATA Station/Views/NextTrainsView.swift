@@ -12,13 +12,12 @@ import WMATAUI
 struct NextTrainsView: View {
 
     var station: Station
-    @ObservedObject var trains: MetroNextTrainsModel
-    @State var roundelWidth: CGFloat = 0
-    @State var roundelHeight: CGFloat = 0
+    var trains: MetroNextTrainsModel
+    private let style = Font.TextStyle.title3
+    /// The title3 text style point size (48pt on tvOS at the default content size)
+    @ScaledMetric(relativeTo: .title3) private var spacing: CGFloat = 48
 
     var body: some View {
-        let style = Font.TextStyle.title3
-        let spacing = WMATAUIFont.preferredFont(forTextStyle: .with(textStyle: style)).pointSize
         let columns = [
             GridItem(spacing: spacing),
             GridItem(spacing: spacing),
@@ -39,19 +38,14 @@ struct NextTrainsView: View {
                 Text(train.minutes.description).frame(alignment: .trailing)
             }
         }.font(.metroFont(style).weight(.bold))
-        .onAppear {
-            trains.start()
-        }
-        .onDisappear {
-            trains.stop()
+        .task(id: ObjectIdentifier(trains)) {
+            await trains.poll()
         }
     }
 }
 
-struct NextTrains_Previews: PreviewProvider {
-    static var previews: some View {
-        NextTrainsView(station: .metroCenterUpper,
-                       trains: MetroNextTrainsModel(station: PreviewData.preview.stationInformations[.metroCenterUpper]!,
-                                                    prediction: PreviewData.preview.railPredictions))
-    }
+#Preview("Next Trains") {
+    NextTrainsView(station: .metroCenterUpper,
+                   trains: MetroNextTrainsModel(station: PreviewData.preview.stationInformations[.metroCenterUpper]!,
+                                                prediction: PreviewData.preview.railPredictions))
 }

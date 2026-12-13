@@ -12,89 +12,103 @@ import WMATAUI
 
 struct LinesView: View {
 
-    @State var roundelWidth: CGFloat = 0
-    @State var roundelHeight: CGFloat = 0
-    @EnvironmentObject var lines: LinesManager
-    @EnvironmentObject var locationStore: LocationManager
-    @EnvironmentObject var cacheManager: CacheManager
+    @Environment(LinesManager.self) private var lines
+    @Environment(LocationManager.self) private var locationStore
+    @Environment(CacheManager.self) private var cacheManager
+    /// One quarter of the footnote text style point size (29pt on tvOS at the default content size)
+    @ScaledMetric(relativeTo: .footnote) private var spacing: CGFloat = 29 * 0.25
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView(.vertical, showsIndicators: true) {
                 LazyVStack(alignment: .leading) {
-                        switch locationStore.authorizationStatus {
-                        case .notDetermined:
-                            LineView(line: nil,
-                                     roundel: nonRouteRoundel(systemName: "location"),
-                                     leading: AnyView(Button(action: {
-                                        locationStore.requestPermission()
-                                     }, label: {
-                                        VStack(
-                                            alignment: .leading,
-                                            spacing: UIFont.preferredFont(forTextStyle: .footnote).pointSize * 0.25) {
-                                                Text("Find Closest Stations").font(.metroFont(.title3).weight(.medium))
-                                                Text("And show walking time").font(.metroFont(.body))
-                                        }
-                                     })),
-                                     stations: [])
-                        case .authorizedWhenInUse:
-                            if locationStore.closestStations.isEmpty {
-                                EmptyView()
-                            } else {
-                                LineView(line: nil,
-                                         roundel: nonRouteRoundel(systemName: "location"),
-                                         stations: locationStore.closestStations)
+                    switch locationStore.authorizationStatus {
+                    case .notDetermined:
+                        LineView(line: nil, stations: []) {
+                            nonRouteRoundel(systemName: "location")
+                        } leading: {
+                            Button {
+                                locationStore.requestPermission()
+                            } label: {
+                                VStack(alignment: .leading, spacing: spacing) {
+                                    Text("Find Closest Stations").font(.metroFont(.title3).weight(.medium))
+                                    Text("And show walking time").font(.metroFont(.body))
+                                }
                             }
-                        default:
-                            EmptyView()
                         }
-                        if cacheManager.mostRecentStation != nil {
-                            LineView(line: nil,
-                                     roundel: nonRouteRoundel(systemName: "clock"),
-                                     stations: cacheManager.recentStations)
+                    case .authorizedWhenInUse:
+                        if !locationStore.closestStations.isEmpty {
+                            LineView(line: nil, stations: locationStore.closestStations) {
+                                nonRouteRoundel(systemName: "location")
+                            }
                         }
+                    default:
+                        EmptyView()
+                    }
+                    if cacheManager.mostRecentStation != nil {
+                        LineView(line: nil, stations: cacheManager.recentStations) {
+                            nonRouteRoundel(systemName: "clock")
+                        }
+                    }
                     ForEach(Line.allCases.sorted(), id: \.rawValue) { line in
                         LineView(line: line,
-                                 roundel: AnyView(line.roundel(style: .largeTitle, factor: 2.0)),
-                                 stations: lines.stations[line]?.sorted(by: {$0.name < $1.name}) ?? [])
+                                 stations: lines.stations[line]?.sorted(by: { $0.name < $1.name }) ?? []) {
+                            line.roundel(style: .largeTitle, factor: 2.0)
+                        }
                     }
                 }
                 .font(.metroFont(.largeTitle).weight(.medium))
             }
+            .navigationDestination(for: Station.self) { station in
+                StationView(station: station)
+                    .onAppear {
+                        cacheManager.setMostRecentStation(station)
+                    }
+            }
         }
     }
 
-    func nonRouteRoundel(systemName: String) -> AnyView {
-        AnyView(ZStack {
+    @ViewBuilder
+    func nonRouteRoundel(systemName: String) -> some View {
+        ZStack {
             WMATAUI.dot(color: .metroStationLightBrown, style: .largeTitle, factor: 2.0)
             Image(systemName: systemName)
-                    .font(.metroFont(.largeTitle).bold())
-        })
+                .font(.metroFont(.largeTitle).bold())
+        }
     }
 }
 
-struct LineView: View {
+struct LineView<Roundel: View, Leading: View>: View {
 
     var line: Line?
-    var roundel: AnyView
-    var leading: AnyView = AnyView(EmptyView())
     var stations: [Station]
+    @ViewBuilder var roundel: Roundel
+    @ViewBuilder var leading: Leading
 
     var body: some View {
         HStack(alignment: .center) {
             roundel
             ScrollView(.horizontal, showsIndicators: true) {
-                StationSigns(line: line, stations: stations, leading: leading)
+                StationSigns(line: line, stations: stations) {
+                    leading
+                }
             }
         }
     }
 }
 
-struct StationSigns: View {
+extension LineView where Leading == EmptyView {
+
+    init(line: Line?, stations: [Station], @ViewBuilder roundel: () -> Roundel) {
+        self.init(line: line, stations: stations, roundel: roundel, leading: { EmptyView() })
+    }
+}
+
+struct StationSigns<Leading: View>: View {
 
     var line: Line?
     var stations: [Station]
-    var leading: AnyView
+    @ViewBuilder var leading: Leading
 
     var body: some View {
         LazyHStack(alignment: .top) {
@@ -111,23 +125,16 @@ struct StationSign: View {
 
     var line: Line?
     var station: Station
-    @EnvironmentObject var linesManager: LinesManager
-    @EnvironmentObject var cacheManager: CacheManager
+    /// One quarter of the footnote text style point size (29pt on tvOS at the default content size)
+    @ScaledMetric(relativeTo: .footnote) private var spacing: CGFloat = 29 * 0.25
 
     var body: some View {
-        let spacing = UIFont.preferredFont(forTextStyle: .footnote).pointSize * 0.25
-        NavigationLink(
-            destination: StationView(station: station)
-                .environmentObject(linesManager)
-                .onAppear {
-                    cacheManager.setMostRecentStation(station)
-                },
-            label: {
-                VStack(alignment: .leading, spacing: spacing) {
-                    Text(station.name).font(.metroFont(.title3).weight(.medium))
-                    StationSignFooter(station: station, spacing: spacing)
-                }
-            })
+        NavigationLink(value: station) {
+            VStack(alignment: .leading, spacing: spacing) {
+                Text(station.name).font(.metroFont(.title3).weight(.medium))
+                StationSignFooter(station: station, spacing: spacing)
+            }
+        }
     }
 }
 
@@ -147,20 +154,23 @@ struct StationSignFooter: View {
     }
 }
 
-struct ContentView_Previews: PreviewProvider {
-    static var linesManager = PreviewLinesManager() as LinesManager
-    static var previews: some View {
-        LinesView()
-            .environmentObject(linesManager)
-            .environmentObject(CacheManager())
-            .environmentObject(PreviewLocationManager(.authorizedWhenInUse) as LocationManager)
-        LinesView()
-            .environmentObject(linesManager)
-            .environmentObject(CacheManager())
-            .environmentObject(PreviewLocationManager(.notDetermined) as LocationManager)
-        LinesView()
-            .environmentObject(linesManager)
-            .environmentObject(CacheManager())
-            .environmentObject(PreviewLocationManager(.denied) as LocationManager)
-    }
+#Preview("Authorized") {
+    LinesView()
+        .environment(PreviewLinesManager() as LinesManager)
+        .environment(CacheManager())
+        .environment(PreviewLocationManager(.authorizedWhenInUse) as LocationManager)
+}
+
+#Preview("Not Determined") {
+    LinesView()
+        .environment(PreviewLinesManager() as LinesManager)
+        .environment(CacheManager())
+        .environment(PreviewLocationManager(.notDetermined) as LocationManager)
+}
+
+#Preview("Denied") {
+    LinesView()
+        .environment(PreviewLinesManager() as LinesManager)
+        .environment(CacheManager())
+        .environment(PreviewLocationManager(.denied) as LocationManager)
 }
